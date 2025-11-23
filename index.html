@@ -1,0 +1,155 @@
+const BASE_URL = "http://localhost:5000";
+
+/**
+ * Helper function to show a status message to the user.
+ * Assumes a div with id="statusMessage" exists in the HTML.
+ * @param {string} message - The message to display.
+ * @param {boolean} isError - True if it's an error message.
+ */
+function displayStatus(message, isError = false) {
+    const statusDiv = document.getElementById("statusMessage"); 
+    if (!statusDiv) return;
+
+    statusDiv.textContent = message;
+    statusDiv.className = isError ? "status-error" : "status-success";
+    statusDiv.style.display = 'block';
+
+    // Hide after 3 seconds
+    setTimeout(() => {
+        statusDiv.style.display = 'none';
+    }, 3000);
+}
+
+// ------------------------------------
+// 1. ADMIN EVENT CREATION
+// ------------------------------------
+async function createEvent() {
+    const title = document.getElementById("title").value.trim();
+    const date = document.getElementById("date").value.trim();
+    const time = document.getElementById("time").value.trim();
+    const venue = document.getElementById("venue").value.trim();
+    const description = document.getElementById("description").value.trim();
+
+    if (!title || !date || !time || !venue || !description) {
+        displayStatus("Please fill in all required fields.", true);
+        return;
+    }
+
+    const newEvent = { title, date, time, venue, description };
+
+    try {
+        const response = await fetch(${BASE_URL}/create-event, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(newEvent),
+        });
+
+        if (response.ok) {
+            displayStatus("Event created successfully!");
+            // Assuming form has id="eventForm"
+            document.getElementById("eventForm").reset(); 
+            await loadEvents();
+        } else {
+            const errorData = await response.json().catch(() => ({ message: "Server error during creation." }));
+            displayStatus(Failed to create event: ${errorData.message || response.statusText}, true);
+        }
+    } catch (error) {
+        console.error("Fetch Error:", error);
+        displayStatus("Network error: Could not connect to the server.", true);
+    }
+}
+
+// ------------------------------------
+// 2. LOAD ALL EVENTS (Includes Staggering Fix)
+// ------------------------------------
+async function loadEvents() {
+    const eventListElement = document.getElementById("eventList");
+    if (!eventListElement) return;
+
+    eventListElement.innerHTML = <p>Loading events...</p>; // Use a <p> tag for loading message
+    
+    try {
+        const response = await fetch(${BASE_URL}/events);
+
+        if (!response.ok) {
+            throw new Error(HTTP error! status: ${response.status});
+        }
+
+        const events = await response.json();
+
+        eventListElement.innerHTML = ""; // Clear the loading message
+
+        if (events.length === 0) {
+            eventListElement.innerHTML = "<p>No events are currently scheduled.</p>";
+            return;
+        }
+
+        events.forEach((eventData, index) => {
+            const eventId = eventData.id || temp-${Math.random()}; 
+            
+            const card = document.createElement("div");
+            card.className = "event-card";
+            // FIX: Inject the CSS variable --i for the staggered animation
+            card.style.setProperty('--i', index); 
+            
+            card.innerHTML = `
+                <h4>${eventData.title}</h4>
+                <p><strong>Date:</strong> ${eventData.date} | <strong>Time:</strong> ${eventData.time}</p>
+                <p><strong>Venue:</strong> ${eventData.venue}</p>
+                <p class="description-text">${eventData.description}</p>
+                <button class="btn" data-event-id="${eventId}" onclick="registerEvent(this, event)">Register</button>
+            `;
+            eventListElement.appendChild(card);
+        });
+    } catch (error) {
+        console.error("Error loading events:", error);
+        eventListElement.innerHTML = <p class="status-error">Failed to load events. Please check the server status.</p>;
+    }
+}
+
+
+// ------------------------------------
+// 3. USER INTERACTION (Includes Ripple/Explode Fix)
+// ------------------------------------
+/**
+ * Handles event registration and triggers the custom button animations.
+ * @param {HTMLElement} buttonElement - The button clicked.
+ * @param {Event} e - The click event used to get mouse position.
+ */
+function registerEvent(buttonElement, e) {
+    const eventId = buttonElement.dataset.eventId;
+    
+    // ------------------- ANIMATION FIX -------------------
+    // Get mouse position for the ripple effect origin
+    const rect = buttonElement.getBoundingClientRect();
+    const x = e.clientX - rect.left; 
+    const y = e.clientY - rect.top;
+    
+    // Set CSS variables for ripple origin
+    buttonElement.style.setProperty('--x', ${x}px);
+    buttonElement.style.setProperty('--y', ${y}px);
+
+    // Add 'clicked' class to trigger animations
+    buttonElement.classList.add('clicked'); 
+    
+    // Remove the class after the animation completes (0.5s)
+    setTimeout(() => {
+        buttonElement.classList.remove('clicked');
+    }, 500); 
+    // -----------------------------------------------------
+
+    // Dummy registration logic:
+    // In a real app, send API request here.
+    
+    // Disable and provide feedback
+    buttonElement.disabled = true;
+    buttonElement.textContent = "Registered!";
+    
+    displayStatus(Successfully registered for event ID: ${eventId}!);
+}
+
+// ------------------------------------
+// 4. INITIAL CALL FIX
+// ------------------------------------
+// Ensure the events load when the page is ready
+loadEvents();
